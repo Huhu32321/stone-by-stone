@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from stonetwin.stages.splat import psnr, split_comparison
+from stonetwin.stages.splat import expected_holdout, psnr, split_comparison
 
 
 def test_split_comparison() -> None:
@@ -19,3 +19,8 @@ def test_psnr() -> None:
     a = np.zeros((4, 4, 3))
     b = np.full((4, 4, 3), 0.1)
     assert np.isclose(psnr(a, b), 20.0)
+
+
+def test_expected_holdout() -> None:
+    names = [f"{i:02d}.jpg" for i in range(17)]
+    assert expected_holdout(names[::-1], 8) == {"00.jpg", "08.jpg", "16.jpg"}

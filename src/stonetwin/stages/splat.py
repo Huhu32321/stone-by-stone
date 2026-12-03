@@ -42,6 +42,11 @@ def psnr(a: np.ndarray, b: np.ndarray) -> float:
     return float("inf") if mse == 0 else -10.0 * np.log10(mse)
 
 
+def expected_holdout(names: list[str], every: int) -> set[str]:
+    """Images LichtFeld leaves out of training: every N-th in name order, from the first."""
+    return set(sorted(names)[::every])
+
+
 def _identify(gt: np.ndarray, data_images: Path, names: list[str]) -> str:
     """Return the dataset image whose downscaled copy best matches ``gt`` (uint8)."""
     h, w = gt.shape[:2]
@@ -176,6 +181,13 @@ def run(ctx: StageContext) -> None:
         Image.fromarray(gt).save(test_dir / f"{Path(name).stem}_gt.png")
         Image.fromarray(rd).save(test_dir / f"{Path(name).stem}.png")
 
+    expected = expected_holdout(all_names, int(scfg["holdout_every"]))
+    if set(names) != expected:
+        raise AcceptanceError(
+            f"LichtFeld evaluated other images than the ones it held out: only "
+            f"{len(set(names) & expected)} of {len(names)} match. The scores would "
+            "include training images."
+        )
     m = _metrics(test_dir, names, scfg["lpips_net"])
     trainer_csv = train_dir / "metrics.csv"
     trainer_rows = list(csv.DictReader(trainer_csv.open())) if trainer_csv.is_file() else []

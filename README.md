@@ -35,8 +35,8 @@ Orange: missed stones. Outside the evaluation region is dimmed._
 <!-- RESULTS:START -->
 | Result | Value |
 |---|---|
-| `highwall` splat, held-out PSNR / SSIM / LPIPS | 34.89 dB / 0.969 / 0.095 |
-| `entrance` splat, held-out PSNR / SSIM / LPIPS | 22.75 dB / 0.819 / 0.232 |
+| `highwall` splat, held-out PSNR / SSIM / LPIPS | withdrawn (wrong evaluation images) |
+| `entrance` splat, held-out PSNR / SSIM / LPIPS | withdrawn (wrong evaluation images) |
 | Stone segmentation F1 at IoU ≥ 0.5, multiview / ortho (231 hand-drawn stones) | 0.549 / 0.470 |
 | Half-to-half registration: scale error vs. camera reference | 0.99 % |
 | Open cavity stones set back (recession < 0) | 1.00 |

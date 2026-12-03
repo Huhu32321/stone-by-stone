@@ -17,8 +17,14 @@ import numpy as np
 from PIL import Image
 
 from stonetwin.stage import STAGE_DIRS, StageContext, StageError
+from stonetwin.stages.splat import expected_holdout
 
 START, END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
+WITHHELD_NOTE = (
+    "**Splat scores withdrawn** for {}. Earlier versions listed held-out PSNR, SSIM and "
+    "LPIPS. The trainer had evaluated other images than the ones it left out, so most of "
+    "the scored images were training images and the scores were too high."
+)
 REC_START, REC_END = "<!-- RECORD:START -->", "<!-- RECORD:END -->"
 
 
@@ -35,6 +41,23 @@ def merge_scene(scene_dir: Path) -> dict[str, Any]:
                 if k in rec
             }
     return merged
+
+
+def withhold_invalid_splat(m: dict[str, Any], image_names: list[str]) -> bool:
+    """Blank the splat scores in ``m`` if they were not computed on the held-out images.
+
+    Returns True if the scores were withheld.
+    """
+    sm = get(m, "splat.metrics")
+    every = get(m, "splat.params.holdout_every")
+    if not sm or not every or get(sm, "psnr") is None:
+        return False
+    if set(sm["test_images"]) == expected_holdout(image_names, int(every)):
+        return False
+    for k in ("psnr", "ssim", "lpips", "n_test"):
+        sm[k] = None
+    m["splat"]["withheld"] = True
+    return True
 
 
 def f(v: Any, nd: int = 3) -> str:
@@ -144,11 +167,10 @@ def results_md(all_m: dict[str, dict], figs: dict[str, str]) -> str:
             f"{f(get(m, 'splat.metrics.n_test'))} |"
         )
     hold = get(hw, "splat.params.holdout_every")
-    L += [
-        "",
-        f"Splat metrics are on held-out views only (1 image in {f(hold)} is never trained on).",
-        "",
-    ]
+    L += ["", f"Splat training leaves out 1 image in {f(hold)}.", ""]
+    withheld = [sc for sc, m in all_m.items() if get(m, "splat.withheld")]
+    if withheld:
+        L += [WITHHELD_NOTE.format(", ".join(f"`{sc}`" for sc in withheld)), ""]
     if "dense" in hw:
         L += [
             f"Dense cloud (`highwall`, {get(hw, 'dense.params.backend_resolved')}): "
@@ -399,6 +421,11 @@ def readme_block(all_m: dict[str, dict]) -> str:
     )
     L = ["| Result | Value |", "|---|---|"]
     for sc in all_m:
+        if get(all_m[sc], "splat.withheld"):
+            L.append(
+                f"| `{sc}` splat, held-out PSNR / SSIM / LPIPS | "
+                "withdrawn (wrong evaluation images) |"
+            )
         if get(all_m[sc], "splat.metrics.psnr") is not None:
             L.append(
                 f"| `{sc}` splat, held-out PSNR / SSIM / LPIPS | "
@@ -489,6 +516,9 @@ def run(ctx: StageContext) -> None:
     for sd in sorted(p for p in out_root.iterdir() if p.is_dir() and (p / "01_sfm").is_dir()):
         m = merge_scene(sd)
         (sd / "metrics.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+        img_dir = sd / "03_splat" / "data" / "images"
+        names = [p.name for p in img_dir.iterdir()] if img_dir.is_dir() else []
+        withhold_invalid_splat(m, names)
         all_m[sd.name] = m
     if ctx.scene not in all_m:
         raise StageError(f"no outputs for scene {ctx.scene}")
